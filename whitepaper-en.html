@@ -201,9 +201,10 @@ id="toc-limites-des-indices-aveugles">8.2 Limitations of blind
 indices</a></li>
 <li><a href="#limites-des-trigrammes"
 id="toc-limites-des-trigrammes">8.3 Limitations of trigrams</a></li>
-<li><a href="#version-freemium-vs-production"
-id="toc-version-freemium-vs-production">8.4 FreeMium vs production
-version</a></li>
+<li><a href="#niveaux-de-protection"
+id="toc-niveaux-de-protection">8.4 Three Protection Levels</a></li>
+<li><a href="#derivation-hkdf"
+id="toc-derivation-hkdf">8.5 HKDF Key Derivation (Levels 2 and 3)</a></li>
 </ul></li>
 <li><a href="#conformité-réglementaire"
 id="toc-conformité-réglementaire">9. Regulatory Compliance</a>
@@ -742,13 +743,13 @@ This overhead is negligible compared to the network and disk time of a
 typical SQL query (1–10 ms).</p>
 <h1 id="considérations-de-sécurité">8. Security Considerations</h1>
 <h2 id="gestion-des-clés">8.1 Key Management</h2>
+<p>lib_sina_crypt offers two key derivation mechanisms, depending on the chosen protection level:</p>
 <ul>
-<li><strong>AES key</strong>: embedded in the static library, protected.
-In production (commercial license), each client has a unique
-CLIENT_NUMBER that derives a different AES key.</li>
+<li><strong>Init blob (Level 1 — Essentiel)</strong>: cryptographic material is derived at compile time and embedded in the static library. Each license receives a unique CLIENT_NUMBER. Zero configuration at startup. <em>Evaluation and pre-production only — not recommended for production.</em></li>
+<li><strong>HKDF-SHA256 (Levels 2 and 3 — Entreprise / Critique)</strong>: the client generates and holds their own 32-byte master key. At startup, the application injects this key via <code>sina_crypt_init_from_key(master_key, client_id, client_id_len)</code>. HKDF-SHA256 (RFC 5869) derives all cryptographic material in memory. The binary is generic — the vendor cannot encrypt or decrypt your data. <strong>Recommended for production.</strong></li>
 <li><strong>Index key</strong>: separate HMAC-SHA256 key, to be stored
 in a secrets manager (Vault, AWS KMS, etc.).</li>
-<li>The two keys are independent: compromising the index key does not
+<li>AES and index keys are independent: compromising the index key does not
 compromise the encryption.</li>
 </ul>
 <h2 id="limites-des-indices-aveugles">8.2 Limitations of Blind
@@ -772,44 +773,115 @@ generates <code>len(text) - 2</code> hashes of 64 characters.</li>
 <li><strong>Minimum 3-character query</strong>: searches of fewer than 3
 characters are not supported.</li>
 </ul>
-<h2 id="version-freemium-vs-production">8.4 FreeMium vs Production
-Version</h2>
+<h2 id="niveaux-de-protection">8.4 Three Protection Levels</h2>
+<p>lib_sina_crypt offers three protection levels. The encrypt/decrypt API is identical across all three — only key initialization differs.</p>
 <table>
 <thead>
 <tr class="header">
 <th>Aspect</th>
-<th style="text-align: center;">FreeMium (FREEMIUM-00001)</th>
-<th style="text-align: center;">Commercial License</th>
+<th style="text-align: center;">Essentiel (Level 1)</th>
+<th style="text-align: center;">Entreprise (Level 2)</th>
+<th style="text-align: center;">Critique (Level 3)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>CLIENT_NUMBER</td>
-<td style="text-align: center;">1 (shared)</td>
-<td style="text-align: center;">Unique and dedicated</td>
+<td>Target</td>
+<td style="text-align: center;">Evaluation, dev, pre-prod</td>
+<td style="text-align: center;">Production — SMB to enterprise</td>
+<td style="text-align: center;">Production — banking, healthcare, mainframe Z</td>
 </tr>
 <tr class="even">
-<td>Crypto isolation</td>
-<td style="text-align: center;">No</td>
-<td style="text-align: center;">Yes</td>
+<td>Key provider</td>
+<td style="text-align: center;">Compiled into the binary (CLIENT_NUMBER)</td>
+<td style="text-align: center;">File, env, Vault</td>
+<td style="text-align: center;">HSM / ICSF (RACF)</td>
 </tr>
 <tr class="odd">
-<td>Interoperability</td>
-<td style="text-align: center;">With all FreeMium users</td>
-<td style="text-align: center;">With your apps only</td>
+<td>Derivation</td>
+<td style="text-align: center;">Internal init blob</td>
+<td style="text-align: center;">HKDF-SHA256 (RFC 5869)</td>
+<td style="text-align: center;">HKDF + HSM derivation</td>
 </tr>
 <tr class="even">
-<td>Support</td>
-<td style="text-align: center;">None</td>
-<td style="text-align: center;">Included</td>
+<td>A1 — Database dump</td>
+<td style="text-align: center;">✓ Protected</td>
+<td style="text-align: center;">✓ Protected</td>
+<td style="text-align: center;">✓ Protected</td>
+</tr>
+<tr class="odd">
+<td>A2 — Stolen binary</td>
+<td style="text-align: center;">✕ Exposed</td>
+<td style="text-align: center;">✓ Protected</td>
+<td style="text-align: center;">✓ Protected</td>
+</tr>
+<tr class="even">
+<td>A3 — Memory dump</td>
+<td style="text-align: center;">✕ Exposed</td>
+<td style="text-align: center;">✕ Exposed</td>
+<td style="text-align: center;">Partial — MK outside RAM</td>
+</tr>
+<tr class="odd">
+<td>Vendor trust</td>
+<td style="text-align: center;">SINAINSIGHT can recompile</td>
+<td style="text-align: center;">✓ Zero-knowledge</td>
+<td style="text-align: center;">✓ Zero-knowledge</td>
+</tr>
+<tr class="even">
+<td>Tenant isolation</td>
+<td style="text-align: center;">By CLIENT_NUMBER</td>
+<td style="text-align: center;">By client_id (HKDF salt)</td>
+<td style="text-align: center;">By TK in HSM</td>
 </tr>
 <tr class="odd">
 <td>Production</td>
-<td style="text-align: center;">Not recommended</td>
-<td style="text-align: center;">Yes</td>
+<td style="text-align: center;"><strong>Not recommended</strong></td>
+<td style="text-align: center;">✓ Recommended</td>
+<td style="text-align: center;">✓ Recommended</td>
 </tr>
 </tbody>
 </table>
+<div class="warning-box">
+<p><strong>Level 1 (Essentiel) does not protect against binary theft (A2).</strong> Cryptographic keys are embedded in the static library. For production, use Level 2 (HKDF) or Level 3 (HSM), where the master key is generated and held exclusively by the client.</p>
+</div>
+<p>The FreeMium version (CLIENT_NUMBER=1, shared among all FreeMium users) is a special case of Level 1 intended for evaluation. The downloadable FreeMium version on GitHub lets you test integration, performance, and blind/trigram indices before moving to production.</p>
+
+<h2 id="derivation-hkdf">8.5 HKDF Key Derivation (Levels 2 and 3)</h2>
+<p>For production, lib_sina_crypt uses HKDF-SHA256 (RFC 5869) to derive all cryptographic material from a 32-byte master key provided by the client. The binary is generic — identical for all clients.</p>
+<h3>Initialization in C</h3>
+<div class="sourceCode" id="cb-hkdf-c"><pre class="sourceCode c"><code class="sourceCode c"><span>#include "sina_crypt.h"</span>
+<span>#include "hkdf.h"</span>
+<span></span>
+<span>// Master key loaded from file, Vault, or environment variable</span>
+<span>uint8_t mk[32];</span>
+<span>load_key_from_file("/etc/sinacrypt/master.key", mk, 32);</span>
+<span></span>
+<span>// HKDF initialization with per-tenant isolation</span>
+<span>// Salt = "SinaCrypt-v1:" || client_id</span>
+<span>sina_crypt_init_from_key(mk, "acme-corp", 9);</span>
+<span>explicit_bzero(mk, 32);  // Wipe MK from stack</span>
+<span></span>
+<span>// Then use the same API as usual</span>
+<span>sina_rgpd_crypt(buffer, sizeof(buffer), msg_len, &amp;output_len);</span></code></pre></div>
+<h3>Initialization in Go</h3>
+<div class="sourceCode" id="cb-hkdf-go"><pre class="sourceCode go"><code class="sourceCode go"><span>import sinacrypt "gitlab.com/sina_project_group/lib_sina_crypt/go"</span>
+<span></span>
+<span>// 32-byte master key</span>
+<span>err := sinacrypt.InitFromKey(masterKey, "acme-corp")</span>
+<span>if err != nil { log.Fatal(err) }</span>
+<span></span>
+<span>// Then use the same API as usual</span>
+<span>encrypted, err := sinacrypt.RGPDCrypt([]byte("dupont@example.com"))</span></code></pre></div>
+<h3>Properties</h3>
+<ul>
+<li><strong>Per-tenant isolation</strong>: the HKDF salt includes the <code>client_id</code> — same master key with a different client_id produces incompatible keys. Ideal for multi-tenant SaaS vendors.</li>
+<li><strong>Deterministic</strong>: same master key + same client_id = same keys on both sides, no key exchange needed.</li>
+<li><strong>Zero-knowledge</strong>: the vendor (SINAINSIGHT) ships a generic binary and has no knowledge of the master key or the derived cryptographic material. The vendor cannot encrypt or decrypt the client's data.</li>
+<li><strong>Memory hardening</strong>: derived keys are protected by <code>mlock</code>, <code>MADV_DONTDUMP</code> and <code>PR_SET_DUMPABLE(0)</code>.</li>
+<li><strong>Rotation</strong>: changing the master key requires an application restart (Level 2) or is transparent via the HSM (Level 3).</li>
+</ul>
+<h3>Migration between levels</h3>
+<p>Each level / CLIENT_NUMBER / client_id produces different keys. Packets encrypted with one level are <strong>not</strong> decryptable with another. Migration requires re-encryption: decrypt with the old level, re-encrypt with the new one. The wire format (Wire Format v1) is identical across all levels — only the key material changes.</p>
 <h1 id="conformité-réglementaire">9. Regulatory Compliance</h1>
 <h2 id="rgpd">9.1 GDPR</h2>
 <ul>
@@ -851,8 +923,13 @@ CLIENT_NUMBER.</li>
 <p>This FreeMium version allows you to evaluate lib_sina_crypt in your
 environment: performance, compatibility, integration with your technical
 stack.</p>
-<p>To move to production with a <strong>dedicated client key</strong>
-guaranteeing cryptographic isolation:</p>
+<p><strong>Path to production:</strong></p>
+<ol>
+<li><strong>Evaluation (FreeMium)</strong> — download the <code>.a</code>, integrate, test encrypt/decrypt, blind index, benchmarks.</li>
+<li><strong>Level 2 (Entreprise)</strong> — generate your 32-byte master key, initialize with <code>sina_crypt_init_from_key()</code>. The vendor cannot decrypt your data.</li>
+<li><strong>Level 3 (Critique)</strong> — master key in the HSM, per-tenant derivation, CNIL/BaFin/FINMA compliance.</li>
+</ol>
+<p>To move to production with <strong>Level 2 or 3</strong>:</p>
 <div class="center">
 <p><strong>contact@sinainsight.eu</strong></p>
 <p>+33 7 45 10 78 64</p>
