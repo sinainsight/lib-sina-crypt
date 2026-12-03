@@ -195,7 +195,11 @@ Performance</a></li>
 id="toc-considérations-de-sécurité">8. Security Considerations</a>
 <ul>
 <li><a href="#gestion-des-clés" id="toc-gestion-des-clés">8.1 Key
-management</a></li>
+management</a>
+<ul>
+<li><a href="#key-architecture" id="toc-key-architecture">Key Architecture</a></li>
+</ul>
+</li>
 <li><a href="#limites-des-indices-aveugles"
 id="toc-limites-des-indices-aveugles">8.2 Limitations of blind
 indices</a></li>
@@ -752,6 +756,45 @@ in a secrets manager (Vault, AWS KMS, etc.).</li>
 <li>AES and index keys are independent: compromising the index key does not
 compromise the encryption.</li>
 </ul>
+<h3 id="key-architecture">Key Architecture</h3>
+<p>lib_sina_crypt uses a <strong>multi-level derivation hierarchy</strong>. A root key produces, through standardized derivation functions, a large key space locked in memory. Each message uses a unique AES-256 key and nonce, extracted from that space.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Lifetime</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Root key</td>
+<td>Manual rotation</td>
+<td>Sole source of derivation</td>
+</tr>
+<tr class="even">
+<td>Tenant identifier</td>
+<td>Initialization</td>
+<td>Cryptographic isolation between clients</td>
+</tr>
+<tr class="odd">
+<td>Key space</td>
+<td>Process lifetime</td>
+<td>AES-256 key pool locked in RAM</td>
+</tr>
+<tr class="even">
+<td>Per-message key</td>
+<td>Single message</td>
+<td>Unique AES-256-GCM key + nonce</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Two initialization paths</strong> are available depending on the license:</p>
+<ul>
+<li><strong>Enterprise path (HKDF)</strong>: a master key provided at runtime, combined with a client identifier, derives the key space via HKDF (RFC 5869). The derivation is deterministic — C and Go implementations produce identical keys, enabling interoperability without key exchange.</li>
+<li><strong>FreeMium path</strong>: a numeric identifier fixed at compile time transforms a common base vector into a unique key space via symmetric cryptographic transformation. The derivation code executes in temporary memory and is entirely erased afterwards.</li>
+</ul>
+<p><strong>Memory protections</strong>: the key space is locked in RAM (no swap), excluded from core dumps, and protected against extraction via ptrace. All temporary keys are securely erased (<code>explicit_bzero</code>).</p>
 <h2 id="limites-des-indices-aveugles">8.2 Limitations of Blind
 Indices</h2>
 <ul>
@@ -916,8 +959,7 @@ characters are not supported.</li>
 rendered unreadable. Field-level encryption with lib_sina_crypt satisfies
 this requirement.</li>
 <li><strong>Requirement 3.5</strong>: encryption keys must be protected.
-The AES key is protected within the static library and derived from the
-CLIENT_NUMBER.</li>
+AES keys are derived from a root key through a cryptographic hierarchy, locked in memory (no swap), excluded from core dumps, and securely erased.</li>
 </ul>
 <h1 id="pour-aller-plus-loin">10. Going Further</h1>
 <p>This FreeMium version allows you to evaluate lib_sina_crypt in your

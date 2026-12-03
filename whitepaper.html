@@ -196,7 +196,11 @@ Performances</a></li>
 id="toc-considérations-de-sécurité">8. Considérations de sécurité</a>
 <ul>
 <li><a href="#gestion-des-clés" id="toc-gestion-des-clés">8.1 Gestion
-des clés</a></li>
+des clés</a>
+<ul>
+<li><a href="#architecture-des-clés" id="toc-architecture-des-clés">Architecture des clés</a></li>
+</ul>
+</li>
 <li><a href="#limites-des-indices-aveugles"
 id="toc-limites-des-indices-aveugles">8.2 Limites des indices
 aveugles</a></li>
@@ -760,6 +764,45 @@ dans un gestionnaire de secrets (Vault, AWS KMS, etc.).</li>
 <li>Les clés AES et d’index sont indépendantes : compromettre la clé d’index ne
 compromet pas le chiffrement.</li>
 </ul>
+<h3 id="architecture-des-clés">Architecture des clés</h3>
+<p>lib_sina_crypt utilise une <strong>hiérarchie de dérivation</strong> à plusieurs niveaux. Une clé racine produit, via des fonctions de dérivation standardisées, un large espace de clés verrouillé en mémoire. Chaque message utilise une clé AES-256 et un nonce uniques, extraits de cet espace.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Niveau</th>
+<th>Durée de vie</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Clé racine</td>
+<td>Rotation manuelle</td>
+<td>Source unique de dérivation</td>
+</tr>
+<tr class="even">
+<td>Identifiant tenant</td>
+<td>Initialisation</td>
+<td>Isolation cryptographique entre clients</td>
+</tr>
+<tr class="odd">
+<td>Espace de clés</td>
+<td>Durée du processus</td>
+<td>Pool de clés AES-256 verrouillé en RAM</td>
+</tr>
+<tr class="even">
+<td>Clé par message</td>
+<td>Un seul message</td>
+<td>Clé AES-256-GCM + nonce unique</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Deux chemins d’initialisation</strong> sont disponibles selon la licence :</p>
+<ul>
+<li><strong>Chemin Enterprise (HKDF)</strong> : une master key fournie au runtime, combinée à un identifiant client, dérive l’espace de clés via HKDF (RFC 5869). La dérivation est déterministe — les implémentations C et Go produisent les mêmes clés, permettant l’interopérabilité sans échange de clés.</li>
+<li><strong>Chemin FreeMium</strong> : un identifiant numérique fixé à la compilation transforme un vecteur de base commun en un espace de clés unique par transformation cryptographique symétrique. Le code de dérivation s’exécute en mémoire temporaire puis est entièrement effacé.</li>
+</ul>
+<p><strong>Protections mémoire</strong> : l’espace de clés est verrouillé en RAM (pas de swap), exclu des core dumps, et protégé contre l’extraction par ptrace. Toutes les clés temporaires sont effacées de manière sûre (<code>explicit_bzero</code>).</p>
 <h2 id="limites-des-indices-aveugles">8.2 Limites des indices
 aveugles</h2>
 <ul>
@@ -926,8 +969,7 @@ moins de 3 caractères ne sont pas supportées.</li>
 être rendus illisibles. Le chiffrement au niveau du champ avec
 lib_sina_crypt satisfait cette exigence.</li>
 <li><strong>Exigence 3.5</strong> : les clés de chiffrement doivent être
-protégées. La clé AES est protégée dans la bibliothèque statique et
-dérivée du CLIENT_NUMBER.</li>
+protégées. Les clés AES sont dérivées d'une clé racine via une hiérarchie cryptographique, verrouillées en mémoire (pas de swap), exclues des core dumps, et effacées de manière sûre.</li>
 </ul>
 <h1 id="pour-aller-plus-loin">10. Pour aller plus loin</h1>
 <p>Cette version FreeMium vous permet d’évaluer lib_sina_crypt dans
