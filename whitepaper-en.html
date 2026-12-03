@@ -992,6 +992,27 @@ this requirement.</li>
 <li><strong>Requirement 3.5</strong>: encryption keys must be protected.
 AES keys are derived from a root key through a cryptographic hierarchy, locked in memory (no swap), excluded from core dumps, and securely erased.</li>
 </ul>
+<h2 id="matrice-conformite">9.3 Compliance Matrix — Coverage and Responsibilities</h2>
+<p>The table below identifies GDPR risks covered by the lib_sina_crypt architecture and those that remain the client's responsibility. The middle column describes what the architecture <em>enables</em>; actual coverage depends on the protection level deployed.</p>
+<table>
+<thead>
+<tr><th>Risk</th><th>What lib_sina_crypt provides</th><th>Client's responsibility</th></tr>
+</thead>
+<tbody>
+<tr><td>Database theft, dump or backup</td><td>Fields encrypted with AES-256-GCM, unreadable without key</td><td>Encrypt and control access to backups</td></tr>
+<tr><td>Binary theft</td><td>No embedded secrets with the HSM/KMS module (Levels 2 and 3)</td><td>Manage HSM/KMS and its authentication</td></tr>
+<tr><td>Compromised application account</td><td>Per-client keys, scope limitation</td><td>MFA, least privilege, alerts on mass access, quotas</td></tr>
+<tr><td>Compromised service provider</td><td>A compromise exposes only that client's keys</td><td>Contracts (Article 28), audits</td></tr>
+<tr><td>Search on encrypted data</td><td>Blind indices (HMAC) and truncated trigrams, no plaintext server-side</td><td>Choose indexed fields, measure leakage (equality, frequency)</td></tr>
+<tr><td>Ancillary leaks (logs, caches, exports)</td><td>Out of scope</td><td>Mask logs, encrypt exports and backups</td></tr>
+<tr><td>Key rotation</td><td>Key version in header, progressive re-encryption</td><td>Rotation schedule, old key destruction</td></tr>
+<tr><td>Erasure (Article 17)</td><td>Per-client or per-person key, so erasure by key destruction</td><td>Request process, backup handling</td></tr>
+<tr><td>Notification (Articles 33 and 34)</td><td>Unintelligible data may exempt from individual notification, if keys are not compromised</td><td>72-hour procedure, breach register</td></tr>
+<tr><td>Legal basis, minimization, retention, information, DPIA</td><td>None</td><td>Entirely the client's responsibility</td></tr>
+<tr><td>Anonymization</td><td>Pseudonymization only: data remains personal data</td><td>Do not present as anonymous</td></tr>
+</tbody>
+</table>
+<p class="info-box"><strong>Note:</strong> the FreeMium version (Level 1) fixes the derivation secret at compile time. Protection against binary theft requires an external key provider (Levels 2 or 3 with HKDF + master key / HSM).</p>
 <h1 id="pour-aller-plus-loin">10. Going Further</h1>
 <p>This FreeMium version allows you to evaluate lib_sina_crypt in your
 environment: performance, compatibility, integration with your technical

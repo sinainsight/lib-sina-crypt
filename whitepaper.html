@@ -1002,6 +1002,27 @@ lib_sina_crypt satisfait cette exigence.</li>
 <li><strong>Exigence 3.5</strong> : les clés de chiffrement doivent être
 protégées. Les clés AES sont dérivées d'une clé racine via une hiérarchie cryptographique, verrouillées en mémoire (pas de swap), exclues des core dumps, et effacées de manière sûre.</li>
 </ul>
+<h2 id="matrice-conformite">9.3 Matrice de conformité — couverture et responsabilités</h2>
+<p>Le tableau ci-dessous identifie les risques RGPD couverts par l'architecture de lib_sina_crypt et ceux qui restent à la charge du client. La colonne centrale décrit ce que l'architecture <em>permet</em> ; la couverture effective dépend du niveau de protection déployé.</p>
+<table>
+<thead>
+<tr><th>Risque</th><th>Ce que lib_sina_crypt apporte</th><th>À la charge du client</th></tr>
+</thead>
+<tbody>
+<tr><td>Vol de base, dump ou sauvegarde</td><td>Champs chiffrés en AES-256-GCM, illisibles sans clé</td><td>Chiffrer et contrôler l'accès aux sauvegardes</td></tr>
+<tr><td>Vol du binaire</td><td>Aucun secret embarqué avec le module HSM/KMS (Niveaux 2 et 3)</td><td>Gérer le HSM/KMS et son authentification</td></tr>
+<tr><td>Compte applicatif détourné</td><td>Clés par client, limitation de portée</td><td>MFA, moindre privilège, alertes sur accès massifs, quotas</td></tr>
+<tr><td>Prestataire compromis</td><td>Une compromission n'expose que les clés de ce client</td><td>Contrats (article 28), audits</td></tr>
+<tr><td>Recherche sur données chiffrées</td><td>Index aveugles (HMAC) et trigrammes tronqués, sans clair côté serveur</td><td>Choisir les champs indexés, mesurer la fuite (égalité, fréquence)</td></tr>
+<tr><td>Fuites annexes (journaux, caches, exports)</td><td>Hors périmètre</td><td>Masquer les journaux, chiffrer exports et sauvegardes</td></tr>
+<tr><td>Rotation des clés</td><td>Version de clé dans l'en-tête, rechiffrement progressif</td><td>Calendrier de rotation, destruction de l'ancienne clé</td></tr>
+<tr><td>Effacement (article 17)</td><td>Clé par client ou par personne, donc effacement par destruction de clé</td><td>Processus de demande, traitement des sauvegardes</td></tr>
+<tr><td>Notification (articles 33 et 34)</td><td>Des données inintelligibles peuvent dispenser d'informer les personnes, si les clés ne sont pas compromises</td><td>Procédure de 72 h, registre des violations</td></tr>
+<tr><td>Base légale, minimisation, conservation, information, AIPD</td><td>Aucun</td><td>Entièrement au client</td></tr>
+<tr><td>Anonymisation</td><td>Pseudonymisation seulement : ce sont toujours des données personnelles</td><td>Ne pas les présenter comme anonymes</td></tr>
+</tbody>
+</table>
+<p class="info-box"><strong>Note :</strong> la version FreeMium (Niveau 1) fixe le secret de dérivation à la compilation. La protection contre le vol du binaire nécessite un fournisseur de clés externe (Niveaux 2 ou 3 avec HKDF + master key / HSM).</p>
 <h1 id="pour-aller-plus-loin">10. Pour aller plus loin</h1>
 <p>Cette version FreeMium vous permet d’évaluer lib_sina_crypt dans
 votre environnement : performances, compatibilité, intégration avec
