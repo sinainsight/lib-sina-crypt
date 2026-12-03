@@ -944,6 +944,22 @@ moins de 3 caractères ne sont pas supportées.</li>
 <li><strong>Durcissement mémoire</strong> : les clés dérivées sont protégées par <code>mlock</code>, <code>MADV_DONTDUMP</code> et <code>PR_SET_DUMPABLE(0)</code>.</li>
 <li><strong>Rotation</strong> : changer la master key nécessite un redémarrage applicatif (Niveau 2) ou est transparente via le HSM (Niveau 3).</li>
 </ul>
+<h3>Distribution de la master key</h3>
+<p>La master key de 32 octets est fournie par le client et ne transite jamais par l'éditeur. Les méthodes de distribution recommandées dépendent du contexte de déploiement :</p>
+<table>
+<thead>
+<tr><th>Contexte</th><th>Méthode</th><th>Niveau</th></tr>
+</thead>
+<tbody>
+<tr><td>Développement / test</td><td>Fichier sur disque (permissions restreintes) ou variable d'environnement</td><td>Niveau 1</td></tr>
+<tr><td>Pré-production</td><td>HashiCorp Vault ou fichier chiffré (LUKS)</td><td>Niveau 2</td></tr>
+<tr><td>Production SaaS</td><td>HashiCorp Vault avec authentification AppRole</td><td>Niveau 2</td></tr>
+<tr><td>Production cloud</td><td>Cloud KMS (AWS KMS, GCP KMS, Azure Key Vault)</td><td>Niveau 2</td></tr>
+<tr><td>Kubernetes</td><td>CSI SecretStore Driver connecté à Vault ou KMS (montage tmpfs)</td><td>Niveau 2 ou 3</td></tr>
+<tr><td>Production réglementée (PCI DSS, santé)</td><td>HSM (Thales Luna, AWS CloudHSM, YubiHSM)</td><td>Niveau 3</td></tr>
+</tbody>
+</table>
+<p>Dans tous les cas, l'application récupère la master key au démarrage et la passe à <code>sina_crypt_init_from_key()</code>. La clé est ensuite effacée de la mémoire appelante par <code>explicit_bzero</code>. Avec un HSM (Niveau 3), la master key ne quitte jamais le matériel — la dérivation s'effectue à l'intérieur du module.</p>
 <h3>Migration entre niveaux</h3>
 <p>Chaque niveau / CLIENT_NUMBER / client_id produit des clés différentes. Les paquets chiffrés avec un niveau ne sont <strong>pas</strong> déchiffrables avec un autre. La migration nécessite un re-chiffrement : déchiffrer avec l'ancien niveau, re-chiffrer avec le nouveau. Le format de fil (Wire Format v1) est identique pour tous les niveaux — seul le contenu des clés change.</p>
 <h1 id="conformité-réglementaire">9. Conformité réglementaire</h1>
