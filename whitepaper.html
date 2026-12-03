@@ -942,7 +942,7 @@ moins de 3 caractères ne sont pas supportées.</li>
 <span>encrypted, err := sinacrypt.RGPDCrypt([]byte("dupont@example.com"))</span></code></pre></div>
 <h3>Propriétés</h3>
 <ul>
-<li><strong>Isolation par tenant</strong> : le sel HKDF inclut le <code>client_id</code> — même master key avec un client_id différent produit des clés incompatibles. Idéal pour les éditeurs SaaS multi-tenants.</li>
+<li><strong>Isolation illimitée</strong> : le sel HKDF inclut le <code>client_id</code>, un identifiant opaque choisi par le client — même master key avec un <code>client_id</code> différent produit des espaces de clés totalement indépendants. L'isolation peut être découpée par tenant, par application (<code>"billing"</code>, <code>"crm"</code>), par base de données (<code>"db-prod-eu"</code>), par région (<code>"eu-west-1"</code>), par environnement (<code>"staging"</code>, <code>"production"</code>), ou par combinaison (<code>"billing-prod-eu"</code>). Pour le droit à l'effacement (article 17), un <code>client_id</code> par personne (<code>"user:12345"</code>) permet l'effacement cryptographique par destruction de la clé dérivée.</li>
 <li><strong>Déterministe</strong> : même master key + même client_id = mêmes clés des deux côtés, sans échange de clés.</li>
 <li><strong>Zero-knowledge</strong> : l'éditeur (SINAINSIGHT) livre un binaire générique et n'a connaissance ni de la master key ni du matériel cryptographique dérivé. L'éditeur ne peut ni chiffrer ni déchiffrer les données du client.</li>
 <li><strong>Durcissement mémoire</strong> : les clés dérivées sont protégées par <code>mlock</code>, <code>MADV_DONTDUMP</code> et <code>PR_SET_DUMPABLE(0)</code>.</li>

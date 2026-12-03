@@ -932,7 +932,7 @@ characters are not supported.</li>
 <span>encrypted, err := sinacrypt.RGPDCrypt([]byte("dupont@example.com"))</span></code></pre></div>
 <h3>Properties</h3>
 <ul>
-<li><strong>Per-tenant isolation</strong>: the HKDF salt includes the <code>client_id</code> — same master key with a different client_id produces incompatible keys. Ideal for multi-tenant SaaS vendors.</li>
+<li><strong>Unlimited isolation</strong>: the HKDF salt includes the <code>client_id</code>, an opaque identifier chosen by the client — same master key with a different <code>client_id</code> produces completely independent key spaces. Isolation can be scoped per tenant, per application (<code>"billing"</code>, <code>"crm"</code>), per database (<code>"db-prod-eu"</code>), per region (<code>"eu-west-1"</code>), per environment (<code>"staging"</code>, <code>"production"</code>), or any combination (<code>"billing-prod-eu"</code>). For the right to erasure (Article 17), a per-person <code>client_id</code> (<code>"user:12345"</code>) enables cryptographic erasure by destroying the derived key.</li>
 <li><strong>Deterministic</strong>: same master key + same client_id = same keys on both sides, no key exchange needed.</li>
 <li><strong>Zero-knowledge</strong>: the vendor (SINAINSIGHT) ships a generic binary and has no knowledge of the master key or the derived cryptographic material. The vendor cannot encrypt or decrypt the client's data.</li>
 <li><strong>Memory hardening</strong>: derived keys are protected by <code>mlock</code>, <code>MADV_DONTDUMP</code> and <code>PR_SET_DUMPABLE(0)</code>.</li>
