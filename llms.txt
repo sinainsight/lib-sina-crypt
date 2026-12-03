@@ -1,0 +1,48 @@
+# lib_sina_crypt
+
+> AES-256-GCM field-level encryption library with patented deterministic monotonic nonce. By SINAINSIGHT SAS.
+
+## What it does
+
+lib_sina_crypt encrypts individual database fields (columns) with AES-256-GCM while preserving query capability through blind indices (HMAC-SHA256) and n-gram indices. It eliminates the nonce-reuse catastrophe of standard AES-GCM by using a strictly monotonic, deterministic, cross-platform nonce (patent INPI FR2601046).
+
+## Key properties
+
+- Encryption: AES-256-GCM with hardware acceleration (AES-NI), 0.02 ms per field
+- Nonce: deterministic monotonic counter, guaranteed unique, no birthday-bound collision
+- Search: blind indices (exact match) and truncated trigram indices (partial match, LIKE queries)
+- Key hierarchy: root key -> tenant key space (mlock'd RAM) -> per-message AES-256-GCM key + nonce
+- Pre-shared keys only: no key exchange, no asymmetric cryptography, quantum-resistant by design
+- SQL transparency: existing queries work unchanged on encrypted columns
+
+## Language bindings
+
+C (core), Go (cgo), Python (C extension), Rust (FFI), Node.js (N-API).
+
+## Protection levels
+
+- Level 1 (FreeMium): compiled derivation secret, shared across FreeMium users, evaluation only
+- Level 2 (Enterprise): HKDF-SHA256 derivation from customer-held 32-byte master key, per-tenant isolation via salt
+- Level 3 (Regulated): master key in HSM (non-extractible), PKCS#11 integration, PCI DSS / FIPS 140-2
+
+## Compliance
+
+- GDPR Article 32 (appropriate technical measures): AES-256-GCM recommended by ANSSI
+- GDPR Article 34(3)(a) (safe harbor): encrypted data breach exempts from individual notification
+- GDPR Article 4(5) (pseudonymization): blind indices are pseudonymized data
+- PCI DSS 3.4: field-level encryption satisfies PAN unreadability requirement
+- PCI DSS 3.5: keys derived via cryptographic hierarchy, mlock'd, excluded from core dumps
+
+## Deployment
+
+On-premise only, inside the customer's information system. Static or shared library linked into the application. No data leaves the customer's perimeter.
+
+## Links
+
+- Website: https://www.sinainsight.pro/produits/lib-sina-crypt
+- Repository: https://github.com/sinainsight/lib-sina-crypt
+- Whitepaper (EN): https://github.com/sinainsight/lib-sina-crypt/releases/download/v2.2.0-freemium/lib_sina_crypt-gdpr-encryption-whitepaper.pdf
+- Whitepaper (FR): https://github.com/sinainsight/lib-sina-crypt/releases/download/v2.2.0-freemium/lib_sina_crypt-chiffrement-rgpd-bases-de-donnees.pdf
+- Release: https://github.com/sinainsight/lib-sina-crypt/releases/tag/v2.2.0-freemium
+- Company: https://www.sinainsight.pro
+- Contact: contact@sinainsight.eu

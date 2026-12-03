@@ -66,11 +66,12 @@ Both approaches are **deterministic** — the same plaintext always produces the
 Une version FreeMium est disponible en téléchargement libre :
 
 - **Bibliothèque statique** `.a` (Linux x86_64, macOS x86_64)
-- **Python wheel** : `pip install sina_crypt-2.1.0-cp312-cp312-manylinux_2_38_x86_64.whl`
+- **Python wheel** : `pip install sina_crypt-2.2.0-cp312-cp312-manylinux_2_38_x86_64.whl`
 - **Démo SQLite** interactive (Go + Python)
-- **Whitepaper** : [GDPR Encryption for Databases (EN)](whitepaper-en.html) | [Chiffrement RGPD des bases de données (FR)](whitepaper.html) | [PDF](https://github.com/sinainsight/lib-sina-crypt/releases/download/v2.1.0-freemium/lib_sina_crypt-chiffrement-rgpd-bases-de-donnees.pdf)
+- **Whitepaper** : [GDPR Encryption for Databases (EN)](whitepaper-en.html) | [Chiffrement RGPD des bases de données (FR)](whitepaper.html)
+- **PDF** : [EN](https://github.com/sinainsight/lib-sina-crypt/releases/download/v2.2.0-freemium/lib_sina_crypt-gdpr-encryption-whitepaper.pdf) | [FR](https://github.com/sinainsight/lib-sina-crypt/releases/download/v2.2.0-freemium/lib_sina_crypt-chiffrement-rgpd-bases-de-donnees.pdf)
 
-👉 [Télécharger la release v2.1.0-freemium](https://github.com/sinainsight/lib-sina-crypt/releases/tag/v2.1.0-freemium)
+👉 [Télécharger la release v2.2.0-freemium](https://github.com/sinainsight/lib-sina-crypt/releases/tag/v2.2.0-freemium)
 
 > **⚠️ La version FreeMium utilise un CLIENT_NUMBER partagé.** Tout utilisateur FreeMium peut déchiffrer les données d'un autre FreeMium. Évaluation uniquement — licence commerciale avec clé dédiée : contact@sinainsight.eu
 

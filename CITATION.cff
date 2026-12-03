@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+title: lib_sina_crypt
+message: "If you use this software in your research, please cite it as below."
+type: software
+authors:
+  - name: SINAINSIGHT SAS
+    city: Paris
+    country: FR
+    website: https://www.sinainsight.pro
+repository-code: https://github.com/sinainsight/lib-sina-crypt
+url: https://www.sinainsight.pro/produits/lib-sina-crypt
+abstract: >-
+  AES-256-GCM field-level encryption library with patented deterministic
+  monotonic nonce (INPI FR2601046). Provides blind indices (HMAC-SHA256)
+  and n-gram indices for searchable encryption on database columns.
+  Designed for GDPR Article 32 compliance and PCI DSS Requirement 3.4.
+keywords:
+  - aes-256-gcm
+  - field-level-encryption
+  - searchable-encryption
+  - blind-index
+  - gdpr
+  - nonce
+  - deterministic-encryption
+  - database-encryption
+license: LicenseRef-Proprietary
+version: 2.2.0
+date-released: "2026-11-25"
+identifiers:
+  - type: other
+    value: "INPI FR2601046"
+    description: French patent for deterministic monotonic nonce
