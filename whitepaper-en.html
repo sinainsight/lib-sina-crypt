@@ -792,8 +792,19 @@ compromise the encryption.</li>
 <p><strong>Two initialization paths</strong> are available depending on the license:</p>
 <ul>
 <li><strong>Enterprise path (HKDF)</strong>: a master key provided at runtime, combined with a client identifier, derives the key space via HKDF (RFC 5869). The derivation is deterministic — C and Go implementations produce identical keys, enabling interoperability without key exchange.</li>
-<li><strong>FreeMium path</strong>: a numeric identifier fixed at compile time transforms a common base vector into a unique key space via symmetric cryptographic transformation. The derivation code executes in temporary memory and is entirely erased afterwards.</li>
+<li><strong>FreeMium path (encrypted derivation)</strong>: a numeric identifier fixed at compile time derives a key and initialization vector that transform a common base vector into a unique key space via encrypted derivation. The derivation code executes in temporary memory and is entirely erased afterwards.</li>
 </ul>
+<p><strong>Initialization time</strong> (measured on an x86-64 server, once at application startup):</p>
+<table>
+<thead>
+<tr><th>Path</th><th>Time</th><th>Throughput</th><th>Mechanism</th></tr>
+</thead>
+<tbody>
+<tr><td>Enterprise (HKDF)</td><td>~205 ms</td><td>39 MB/s</td><td>262,144 chained HMAC-SHA256 calls</td></tr>
+<tr><td>FreeMium (encrypted derivation)</td><td>~7 ms</td><td>1,116 MB/s</td><td>Hardware-accelerated symmetric encryption (AES-NI)</td></tr>
+</tbody>
+</table>
+<p>Both paths execute only once, at startup. There is zero impact on steady-state performance.</p>
 <p><strong>Memory protections</strong>: the key space is locked in RAM (no swap), excluded from core dumps, and protected against extraction via ptrace. All temporary keys are securely erased (<code>explicit_bzero</code>).</p>
 <h2 id="limites-des-indices-aveugles">8.2 Limitations of Blind
 Indices</h2>

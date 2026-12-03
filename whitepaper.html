@@ -800,8 +800,19 @@ compromet pas le chiffrement.</li>
 <p><strong>Deux chemins d’initialisation</strong> sont disponibles selon la licence :</p>
 <ul>
 <li><strong>Chemin Enterprise (HKDF)</strong> : une master key fournie au runtime, combinée à un identifiant client, dérive l’espace de clés via HKDF (RFC 5869). La dérivation est déterministe — les implémentations C et Go produisent les mêmes clés, permettant l’interopérabilité sans échange de clés.</li>
-<li><strong>Chemin FreeMium</strong> : un identifiant numérique fixé à la compilation transforme un vecteur de base commun en un espace de clés unique par transformation cryptographique symétrique. Le code de dérivation s’exécute en mémoire temporaire puis est entièrement effacé.</li>
+<li><strong>Chemin FreeMium (dérivation chiffrée)</strong> : un identifiant numérique fixé à la compilation dérive une clé et un vecteur d’initialisation qui transforment un vecteur de base commun en un espace de clés unique par dérivation chiffrée. Le code de dérivation s’exécute en mémoire temporaire puis est entièrement effacé.</li>
 </ul>
+<p><strong>Temps d’initialisation</strong> (mesuré sur un serveur x86-64, une seule fois au démarrage de l’application) :</p>
+<table>
+<thead>
+<tr><th>Chemin</th><th>Temps</th><th>Débit</th><th>Mécanisme</th></tr>
+</thead>
+<tbody>
+<tr><td>Enterprise (HKDF)</td><td>~205 ms</td><td>39 MB/s</td><td>262 144 appels HMAC-SHA256 chaînés</td></tr>
+<tr><td>FreeMium (dérivation chiffrée)</td><td>~7 ms</td><td>1 116 MB/s</td><td>Chiffrement symétrique accéléré matériellement (AES-NI)</td></tr>
+</tbody>
+</table>
+<p>Les deux chemins ne s’exécutent qu’une seule fois, au démarrage. L’impact sur les performances en régime permanent est nul.</p>
 <p><strong>Protections mémoire</strong> : l’espace de clés est verrouillé en RAM (pas de swap), exclu des core dumps, et protégé contre l’extraction par ptrace. Toutes les clés temporaires sont effacées de manière sûre (<code>explicit_bzero</code>).</p>
 <h2 id="limites-des-indices-aveugles">8.2 Limites des indices
 aveugles</h2>
