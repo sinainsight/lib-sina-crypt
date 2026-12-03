@@ -912,6 +912,10 @@ moins de 3 caractères ne sont pas supportées.</li>
 
 <h2 id="derivation-hkdf">8.5 Dérivation HKDF (Niveaux 2 et 3)</h2>
 <p>Pour la production, lib_sina_crypt utilise HKDF-SHA256 (RFC 5869) pour dériver l'intégralité du matériel cryptographique à partir d'une master key de 32 octets fournie par le client. Le binaire est générique — identique pour tous les clients.</p>
+<h3>Construction du sel</h3>
+<p>Le sel HKDF est construit dynamiquement en concaténant un préfixe de version du protocole avec l'identifiant client :</p>
+<pre><code>sel = "SinaCrypt-v1:" || client_id</code></pre>
+<p>Par exemple, pour le client <code>"acme-corp"</code>, le sel est <code>"SinaCrypt-v1:acme-corp"</code> (22 octets). Ce sel est passé à HKDF-Extract pour produire la clé de dérivation intermédiaire (PRK). Deux tenants partageant la même master key mais avec des <code>client_id</code> différents obtiennent des espaces de clés complètement indépendants — c'est le mécanisme fondamental de l'isolation multi-tenant.</p>
 <h3>Initialisation en C</h3>
 <div class="sourceCode" id="cb-hkdf-c"><pre class="sourceCode c"><code class="sourceCode c"><span>#include "sina_crypt.h"</span>
 <span>#include "hkdf.h"</span>

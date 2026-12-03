@@ -902,6 +902,10 @@ characters are not supported.</li>
 
 <h2 id="derivation-hkdf">8.5 HKDF Key Derivation (Levels 2 and 3)</h2>
 <p>For production, lib_sina_crypt uses HKDF-SHA256 (RFC 5869) to derive all cryptographic material from a 32-byte master key provided by the client. The binary is generic — identical for all clients.</p>
+<h3>Salt construction</h3>
+<p>The HKDF salt is built dynamically by concatenating a protocol version prefix with the client identifier:</p>
+<pre><code>salt = "SinaCrypt-v1:" || client_id</code></pre>
+<p>For example, for the client <code>"acme-corp"</code>, the salt is <code>"SinaCrypt-v1:acme-corp"</code> (22 bytes). This salt is passed to HKDF-Extract to produce the intermediate derivation key (PRK). Two tenants sharing the same master key but with different <code>client_id</code> values obtain completely independent key spaces — this is the fundamental mechanism for multi-tenant isolation.</p>
 <h3>Initialization in C</h3>
 <div class="sourceCode" id="cb-hkdf-c"><pre class="sourceCode c"><code class="sourceCode c"><span>#include "sina_crypt.h"</span>
 <span>#include "hkdf.h"</span>
