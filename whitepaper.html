@@ -864,7 +864,7 @@ moins de 3 caractères ne sont pas supportées.</li>
 <tr class="odd">
 <td>Dérivation</td>
 <td style="text-align: center;">Init blob interne</td>
-<td style="text-align: center;">HKDF-SHA256 (RFC 5869)</td>
+<td style="text-align: center;">HKDF-SHA256 (RFC 5869) ou Argon2id + HKDF</td>
 <td style="text-align: center;">HKDF + dérivation HSM</td>
 </tr>
 <tr class="even">
@@ -964,6 +964,11 @@ moins de 3 caractères ne sont pas supportées.</li>
 </tbody>
 </table>
 <p>Dans tous les cas, l'application récupère la master key au démarrage et la passe à <code>sina_crypt_init_from_key()</code>. La clé est ensuite effacée de la mémoire appelante par <code>explicit_bzero</code>. Avec un HSM (Niveau 3), la master key ne quitte jamais le matériel — la dérivation s'effectue à l'intérieur du module.</p>
+<h3>Initialisation par mot de passe (Argon2id)</h3>
+<p>Pour les déploiements où le secret est un mot de passe ou une phrase de passe plutôt qu'une clé aléatoire de 256 bits, <code>sina_crypt_init_from_password()</code> étire d'abord le mot de passe en une clé de 32 octets via <strong>Argon2id</strong> (RFC 9106), puis délègue à la dérivation HKDF standard. Les paramètres suivent les recommandations <strong>OWASP 2024</strong> : <em>t</em>=3 itérations, <em>m</em>=64 Mio, <em>p</em>=1 voie.</p>
+<p>Argon2id est une fonction de dérivation de clé à coût mémoire élevé, résistante aux attaques par GPU et aux attaques par canaux auxiliaires. L'implémentation est intégrée à partir du <a href="https://github.com/P-H-C/phc-winner-argon2">code source de référence P-H-C</a> (Apache 2.0 / CC0) — <strong>aucune dépendance externe</strong> (ni OpenSSL, ni bibliothèque système). Le binaire ne contient aucune signature cryptographique tierce identifiable.</p>
+<div class="sourceCode"><pre class="sourceCode c"><code class="sourceCode c"><span>sina_crypt_init_from_password("ma-phrase-secrete", 17, "acme-corp", 9);</span></code></pre></div>
+<p>Le sel Argon2id est <code>"SinaCrypt-pw-v1:" || client_id</code>, rendant la dérivation déterministe : deux processus avec la même paire (mot de passe, client_id) dérivent des clés identiques sans coordination. Surcoût typique au démarrage : ~300 ms (coût unique).</p>
 <h3>Migration entre niveaux</h3>
 <p>Chaque niveau / CLIENT_NUMBER / client_id produit des clés différentes. Les paquets chiffrés avec un niveau ne sont <strong>pas</strong> déchiffrables avec un autre. La migration nécessite un re-chiffrement : déchiffrer avec l'ancien niveau, re-chiffrer avec le nouveau. Le format de fil (Wire Format v1) est identique pour tous les niveaux — seul le contenu des clés change.</p>
 <h1 id="conformité-réglementaire">9. Conformité réglementaire</h1>

@@ -22,7 +22,7 @@ C (core), Go (cgo), Python (C extension), Rust (FFI), Node.js (N-API).
 ## Protection levels
 
 - Level 1 (FreeMium): compiled derivation secret, shared across FreeMium users, evaluation only
-- Level 2 (Enterprise): HKDF-SHA256 derivation from customer-held 32-byte master key, per-tenant isolation via salt
+- Level 2 (Enterprise): HKDF-SHA256 derivation from customer-held 32-byte master key, per-tenant isolation via salt; password-based init with vendored Argon2id (RFC 9106, t=3, m=64 MiB, p=1) for passphrase-based deployments
 - Level 3 (Regulated): master key in HSM (non-extractible), PKCS#11 integration, PCI DSS / FIPS 140-2
 
 ## Compliance

@@ -854,7 +854,7 @@ characters are not supported.</li>
 <tr class="odd">
 <td>Derivation</td>
 <td style="text-align: center;">Internal init blob</td>
-<td style="text-align: center;">HKDF-SHA256 (RFC 5869)</td>
+<td style="text-align: center;">HKDF-SHA256 (RFC 5869) or Argon2id + HKDF</td>
 <td style="text-align: center;">HKDF + HSM derivation</td>
 </tr>
 <tr class="even">
@@ -954,6 +954,11 @@ characters are not supported.</li>
 </tbody>
 </table>
 <p>In all cases, the application retrieves the master key at startup and passes it to <code>sina_crypt_init_from_key()</code>. The key is then wiped from the caller's memory with <code>explicit_bzero</code>. With an HSM (Level 3), the master key never leaves the hardware — derivation occurs inside the module.</p>
+<h3>Password-based initialization (Argon2id)</h3>
+<p>For deployments where the secret is a password or passphrase rather than a 256-bit random key, <code>sina_crypt_init_from_password()</code> first stretches it into a 32-byte key using <strong>Argon2id</strong> (RFC 9106), then delegates to the standard HKDF derivation. Parameters follow <strong>OWASP 2024</strong> recommendations: <em>t</em>=3 iterations, <em>m</em>=64 MiB, <em>p</em>=1 lane.</p>
+<p>Argon2id is a memory-hard key derivation function that resists both GPU and side-channel attacks. The implementation is vendored from the <a href="https://github.com/P-H-C/phc-winner-argon2">P-H-C reference source</a> (Apache 2.0 / CC0) — <strong>no external dependency</strong> (no OpenSSL, no system library). The binary contains no identifiable third-party cryptographic signatures.</p>
+<div class="sourceCode"><pre class="sourceCode c"><code class="sourceCode c"><span>sina_crypt_init_from_password("my-strong-passphrase", 20, "acme-corp", 9);</span></code></pre></div>
+<p>The Argon2id salt is <code>"SinaCrypt-pw-v1:" || client_id</code>, making derivation deterministic: two processes with the same (password, client_id) pair derive identical keys without coordination. Typical startup overhead: ~300 ms (one-time cost).</p>
 <h3>Migration between levels</h3>
 <p>Each level / CLIENT_NUMBER / client_id produces different keys. Packets encrypted with one level are <strong>not</strong> decryptable with another. Migration requires re-encryption: decrypt with the old level, re-encrypt with the new one. The wire format (Wire Format v1) is identical across all levels — only the key material changes.</p>
 <h1 id="conformité-réglementaire">9. Regulatory Compliance</h1>
