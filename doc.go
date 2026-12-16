@@ -27,6 +27,13 @@
 //   - Decrypt: 0.02 ms per field
 //   - Blind index: 0.01 ms per field
 //
+// # File Encryption
+//
+// CryptFile and DecryptFile encrypt and decrypt entire files using the same
+// AES-256-GCM engine. Encrypted files carry the ".crypted" extension and a
+// binary header for format identification. DecryptFile can write to tmpfs
+// with an automatic time-to-live for the decrypted copy.
+//
 // # Language Bindings
 //
 // The core library is written in C. Bindings are available for:
