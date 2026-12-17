@@ -17,6 +17,11 @@
 //   - Blind indices (HMAC-SHA256) for exact-match search
 //   - N-gram indices for partial search (LIKE '%substring%')
 //
+// HMAC keys are derived per-field from the internal key vector, so each
+// column uses an independent key. The derivation is deterministic
+// (same field → same key), enabling exact-match search while maintaining
+// field-level key isolation.
+//
 // Existing application queries work unchanged on encrypted columns.
 //
 // # Performance
