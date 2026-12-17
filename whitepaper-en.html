@@ -189,34 +189,42 @@ id="toc-mongodb-recherche-avec-all">5.6 MongoDB: search with
 </ul></li>
 <li><a href="#architecture-de-référence"
 id="toc-architecture-de-référence">6. Reference Architecture</a></li>
-<li><a href="#performances" id="toc-performances">7.
+<li><a href="#chiffrement-de-fichiers"
+id="toc-chiffrement-de-fichiers">7. File Encryption</a>
+<ul>
+<li><a href="#file-format" id="toc-file-format">7.1 File Format</a></li>
+<li><a href="#file-encrypt-api" id="toc-file-encrypt-api">7.2 Encryption</a></li>
+<li><a href="#file-decrypt-api" id="toc-file-decrypt-api">7.3 Decryption with tmpfs and TTL</a></li>
+<li><a href="#file-security" id="toc-file-security">7.4 Security Properties</a></li>
+</ul></li>
+<li><a href="#performances" id="toc-performances">8.
 Performance</a></li>
 <li><a href="#considérations-de-sécurité"
-id="toc-considérations-de-sécurité">8. Security Considerations</a>
+id="toc-considérations-de-sécurité">9. Security Considerations</a>
 <ul>
-<li><a href="#gestion-des-clés" id="toc-gestion-des-clés">8.1 Key
+<li><a href="#gestion-des-clés" id="toc-gestion-des-clés">9.1 Key
 management</a>
 <ul>
 <li><a href="#key-architecture" id="toc-key-architecture">Key Architecture</a></li>
 </ul>
 </li>
 <li><a href="#limites-des-indices-aveugles"
-id="toc-limites-des-indices-aveugles">8.2 Limitations of blind
+id="toc-limites-des-indices-aveugles">9.2 Limitations of blind
 indices</a></li>
 <li><a href="#limites-des-trigrammes"
-id="toc-limites-des-trigrammes">8.3 Limitations of trigrams</a></li>
+id="toc-limites-des-trigrammes">9.3 Limitations of trigrams</a></li>
 <li><a href="#niveaux-de-protection"
-id="toc-niveaux-de-protection">8.4 Three Protection Levels</a></li>
+id="toc-niveaux-de-protection">9.4 Three Protection Levels</a></li>
 <li><a href="#derivation-hkdf"
-id="toc-derivation-hkdf">8.5 HKDF Key Derivation (Levels 2 and 3)</a></li>
+id="toc-derivation-hkdf">9.5 HKDF Key Derivation (Levels 2 and 3)</a></li>
 </ul></li>
 <li><a href="#conformité-réglementaire"
-id="toc-conformité-réglementaire">9. Regulatory Compliance</a>
+id="toc-conformité-réglementaire">10. Regulatory Compliance</a>
 <ul>
-<li><a href="#rgpd" id="toc-rgpd">9.1 GDPR</a></li>
-<li><a href="#pci-dss" id="toc-pci-dss">9.2 PCI DSS</a></li>
+<li><a href="#rgpd" id="toc-rgpd">10.1 GDPR</a></li>
+<li><a href="#pci-dss" id="toc-pci-dss">10.2 PCI DSS</a></li>
 </ul></li>
-<li><a href="#pour-aller-plus-loin" id="toc-pour-aller-plus-loin">10.
+<li><a href="#pour-aller-plus-loin" id="toc-pour-aller-plus-loin">11.
 Going Further</a></li>
 </ul>
 </nav>
@@ -694,7 +702,86 @@ requiring partial search</li>
 <li>The database returns matching rows</li>
 <li><code>sina_rgpd_decrypt()</code> decrypts the required fields</li>
 </ol>
-<h1 id="performances">7. Performance</h1>
+<h1 id="chiffrement-de-fichiers">7. File Encryption</h1>
+<p>Beyond field-level database encryption, lib_sina_crypt provides a file encryption API for protecting documents, exports, and any binary data at rest. Encrypted files use the same AES-256-GCM engine and key material as field encryption.</p>
+<h2 id="file-format">7.1 File Format</h2>
+<p>An encrypted file carries the <code>.crypted</code> extension and starts with a 10-byte header:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>9</td>
+<td><code>SINACRYPT</code> — magic identifier</td>
+</tr>
+<tr class="even">
+<td>9</td>
+<td>1</td>
+<td>Format version (currently <code>0x01</code>)</td>
+</tr>
+<tr class="odd">
+<td>10</td>
+<td><em>N</em></td>
+<td>AES-256-GCM encrypted payload (CryptoHeader + GCM tag + ciphertext)</td>
+</tr>
+</tbody>
+</table>
+<p>The payload uses the library's raw binary wire format — no base64 encoding — keeping the overhead to exactly 48 bytes (16-byte header + 16-byte UUID + 16-byte authentication tag).</p>
+<h2 id="file-encrypt-api">7.2 Encryption</h2>
+<h3>C</h3>
+<div class="sourceCode"><pre class="sourceCode c"><code class="sourceCode c"><span>#include "file_crypt.h"</span>
+
+<span>// Encrypt — output defaults to input path + ".crypted"</span>
+<span>sina_crypt_file("patient_records.pdf", NULL);</span>
+<span>// → patient_records.pdf.crypted</span>
+
+<span>// Or specify output path explicitly</span>
+<span>sina_crypt_file("export.csv", "/secure/export.csv.crypted");</span></code></pre></div>
+<h3>Go</h3>
+<div class="sourceCode"><pre class="sourceCode go"><code class="sourceCode go"><span>import sinacrypt "gitlab.com/sina_project_group/lib_sina_crypt/go"</span>
+
+<span>// Encrypt a file</span>
+<span>err := sinacrypt.CryptFile("patient_records.pdf", "")</span></code></pre></div>
+<h2 id="file-decrypt-api">7.3 Decryption with tmpfs and TTL</h2>
+<p>Decrypted files can be directed to a <strong>tmpfs</strong> mount point (<code>/dev/shm/sina_crypt/</code> on Linux), keeping plaintext data in RAM-backed storage that is never written to disk. A <strong>time-to-live (TTL)</strong> parameter schedules automatic deletion of the decrypted file after a specified duration.</p>
+<h3>C</h3>
+<div class="sourceCode"><pre class="sourceCode c"><code class="sourceCode c"><span>char out_path[4096];</span>
+
+<span>// Decrypt to tmpfs with 60-second TTL</span>
+<span>sina_decrypt_file("patient_records.pdf.crypted",</span>
+<span>                  NULL,       // NULL → tmpfs auto-path</span>
+<span>                  out_path, sizeof(out_path),</span>
+<span>                  60);        // auto-delete after 60 seconds</span>
+<span>// out_path = "/dev/shm/sina_crypt/patient_records.pdf"</span>
+
+<span>// Decrypt to explicit path, no TTL</span>
+<span>sina_decrypt_file("export.csv.crypted",</span>
+<span>                  "/tmp/export.csv",</span>
+<span>                  out_path, sizeof(out_path),</span>
+<span>                  0);</span></code></pre></div>
+<h3>Go</h3>
+<div class="sourceCode"><pre class="sourceCode go"><code class="sourceCode go"><span>// Decrypt to tmpfs with 60-second TTL</span>
+<span>path, err := sinacrypt.DecryptFile(</span>
+<span>    "patient_records.pdf.crypted",</span>
+<span>    "",                    // empty → tmpfs auto-path</span>
+<span>    60 * time.Second,      // auto-delete after 60s</span>
+<span>)</span>
+<span>// path = "/dev/shm/sina_crypt/patient_records.pdf"</span></code></pre></div>
+<h2 id="file-security">7.4 Security Properties</h2>
+<ul>
+<li><strong>No replay protection</strong>: files use reusable encryption (no UUID), so the same <code>.crypted</code> file can be decrypted any number of times — appropriate for data at rest.</li>
+<li><strong>tmpfs decryption</strong>: plaintext never touches persistent storage when decrypted to <code>/dev/shm</code>.</li>
+<li><strong>TTL cleanup</strong>: a background thread erases the decrypted file after the specified delay, reducing the exposure window.</li>
+<li><strong>Permissions</strong>: encrypted and decrypted files are created with <code>0600</code> (owner read/write only).</li>
+<li><strong>256 MB limit</strong>: the file is loaded entirely into memory for authenticated encryption, ensuring the GCM authentication tag covers the complete file content.</li>
+</ul>
+<h1 id="performances">8. Performance</h1>
 <table>
 <thead>
 <tr class="header">
@@ -745,8 +832,8 @@ requiring partial search</li>
 adds approximately 0.05 ms per field on write and 0.02 ms on read.
 This overhead is negligible compared to the network and disk time of a
 typical SQL query (1–10 ms).</p>
-<h1 id="considérations-de-sécurité">8. Security Considerations</h1>
-<h2 id="gestion-des-clés">8.1 Key Management</h2>
+<h1 id="considérations-de-sécurité">9. Security Considerations</h1>
+<h2 id="gestion-des-clés">9.1 Key Management</h2>
 <p>lib_sina_crypt offers two key derivation mechanisms, depending on the chosen protection level:</p>
 <ul>
 <li><strong>Init blob (Level 1 — Essentiel)</strong>: cryptographic material is derived at compile time and embedded in the static library. Each license receives a unique CLIENT_NUMBER. Zero configuration at startup. <em>Evaluation and pre-production only — not recommended for production.</em></li>
@@ -806,7 +893,7 @@ compromise the encryption.</li>
 </table>
 <p>Both paths execute only once, at startup. There is zero impact on steady-state performance.</p>
 <p><strong>Memory protections</strong>: the key space is locked in RAM (no swap), excluded from core dumps, and protected against extraction via ptrace. All temporary keys are securely erased (<code>explicit_bzero</code>).</p>
-<h2 id="limites-des-indices-aveugles">8.2 Limitations of Blind
+<h2 id="limites-des-indices-aveugles">9.2 Limitations of Blind
 Indices</h2>
 <ul>
 <li><strong>Exact search only</strong>: impossible to use
@@ -817,7 +904,7 @@ can see which rows have the same value (same hash). This is inherent to
 any deterministic search scheme.</li>
 <li><strong>No sorting</strong>: indices do not preserve order.</li>
 </ul>
-<h2 id="limites-des-trigrammes">8.3 Limitations of Trigrams</h2>
+<h2 id="limites-des-trigrammes">9.3 Limitations of Trigrams</h2>
 <ul>
 <li><strong>False positives</strong>: trigram search may return
 irrelevant results (same trigrams, different context). Post-decryption
@@ -827,7 +914,7 @@ generates <code>len(text) - 2</code> hashes of 64 characters.</li>
 <li><strong>Minimum 3-character query</strong>: searches of fewer than 3
 characters are not supported.</li>
 </ul>
-<h2 id="niveaux-de-protection">8.4 Three Protection Levels</h2>
+<h2 id="niveaux-de-protection">9.4 Three Protection Levels</h2>
 <p>lib_sina_crypt offers three protection levels. The encrypt/decrypt API is identical across all three — only key initialization differs.</p>
 <table>
 <thead>
@@ -900,7 +987,7 @@ characters are not supported.</li>
 </div>
 <p>The FreeMium version (CLIENT_NUMBER=1, shared among all FreeMium users) is a special case of Level 1 intended for evaluation. The downloadable FreeMium version on GitHub lets you test integration, performance, and blind/trigram indices before moving to production.</p>
 
-<h2 id="derivation-hkdf">8.5 HKDF Key Derivation (Levels 2 and 3)</h2>
+<h2 id="derivation-hkdf">9.5 HKDF Key Derivation (Levels 2 and 3)</h2>
 <p>For production, lib_sina_crypt uses HKDF-SHA256 (RFC 5869) to derive all cryptographic material from a 32-byte master key provided by the client. The binary is generic — identical for all clients.</p>
 <h3>Salt construction</h3>
 <p>The HKDF salt is built dynamically by concatenating a protocol version prefix with the client identifier:</p>
@@ -961,8 +1048,8 @@ characters are not supported.</li>
 <p>The Argon2id salt is <code>"SinaCrypt-pw-v1:" || client_id</code>, making derivation deterministic: two processes with the same (password, client_id) pair derive identical keys without coordination. Typical startup overhead: ~300 ms (one-time cost).</p>
 <h3>Migration between levels</h3>
 <p>Each level / CLIENT_NUMBER / client_id produces different keys. Packets encrypted with one level are <strong>not</strong> decryptable with another. Migration requires re-encryption: decrypt with the old level, re-encrypt with the new one. The wire format (Wire Format v1) is identical across all levels — only the key material changes.</p>
-<h1 id="conformité-réglementaire">9. Regulatory Compliance</h1>
-<h2 id="rgpd">9.1 GDPR</h2>
+<h1 id="conformité-réglementaire">10. Regulatory Compliance</h1>
+<h2 id="rgpd">10.1 GDPR</h2>
 <ul>
 <li><strong>Article 32</strong> — <em>Appropriate technical measures</em>: encryption is explicitly listed as an appropriate technical measure. lib_sina_crypt uses AES-256-GCM, recommended by ANSSI (French National Cybersecurity Agency).</li>
 <li><strong>Article 4(5)</strong> — <em>Pseudonymization</em>: blind indices (HMAC-SHA256) constitute a form of pseudonymization — data is no longer directly identifiable without the decryption key.</li>
@@ -989,7 +1076,7 @@ characters are not supported.</li>
 </table>
 <p><strong>Real-world example — Free (€42M fine):</strong> 24 million IBANs were stored in plaintext. With lib_sina_crypt, those IBANs would have been AES-256-GCM ciphertexts. Result: no notification to 24 million subscribers, no €42M fine, no press coverage. The incident reduces to an internal technical report.</p>
 <p class="info-box"><strong>Field-level encryption transforms a media and financial catastrophe into a non-event.</strong> This is the most concrete argument for justifying a few days of development per database.</p>
-<h2 id="pci-dss">9.2 PCI DSS</h2>
+<h2 id="pci-dss">10.2 PCI DSS</h2>
 <ul>
 <li><strong>Requirement 3.4</strong>: card numbers (PAN) must be
 rendered unreadable. Field-level encryption with lib_sina_crypt satisfies
@@ -997,7 +1084,7 @@ this requirement.</li>
 <li><strong>Requirement 3.5</strong>: encryption keys must be protected.
 AES keys are derived from a root key through a cryptographic hierarchy, locked in memory (no swap), excluded from core dumps, and securely erased.</li>
 </ul>
-<h2 id="matrice-conformite">9.3 Compliance Matrix — Coverage and Responsibilities</h2>
+<h2 id="matrice-conformite">10.3 Compliance Matrix — Coverage and Responsibilities</h2>
 <p>The table below identifies GDPR risks covered by the lib_sina_crypt architecture and those that remain the client's responsibility. The middle column describes what the architecture <em>enables</em>; actual coverage depends on the protection level deployed.</p>
 <table>
 <thead>
@@ -1018,7 +1105,7 @@ AES keys are derived from a root key through a cryptographic hierarchy, locked i
 </tbody>
 </table>
 <p class="info-box"><strong>Note:</strong> the FreeMium version (Level 1) fixes the derivation secret at compile time. Protection against binary theft requires an external key provider (Levels 2 or 3 with HKDF + master key / HSM).</p>
-<h1 id="pour-aller-plus-loin">10. Going Further</h1>
+<h1 id="pour-aller-plus-loin">11. Going Further</h1>
 <p>This FreeMium version allows you to evaluate lib_sina_crypt in your
 environment: performance, compatibility, integration with your technical
 stack.</p>
