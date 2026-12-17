@@ -530,6 +530,26 @@ Index</h2>
 <p><strong>Performance</strong>: the search uses the standard B-tree
 index of the database. Search time is identical to searching on an
 unencrypted column, plus decryption time (0.02 ms per field).</p>
+<h2 id="per-field-key-derivation">4.5 Per-Field Key Derivation</h2>
+<p>Rather than using a single shared HMAC key for all columns,
+lib_sina_crypt derives an <strong>independent HMAC key per field</strong>
+from the master key space. The derivation is deterministic: the same
+field name always yields the same key, enabling exact-match search.
+Different field names yield independent keys with overwhelming
+probability.</p>
+<p><strong>Field-level isolation</strong>: if the HMAC key for the
+<code>nom</code> column is compromised, the <code>email</code> and
+<code>telephone</code> columns remain protected — each uses a separate
+key that must be compromised independently.</p>
+<pre><code>// Per-field blind index — automatic key derivation
+idx, _ := sinacrypt.BlindIndexField("nom", []byte("ROY"))
+// Use in SQL: WHERE nom_blind_idx = ?
+
+// N-gram partial search with per-field key
+trigrams, _ := sinacrypt.NgramIndicesField("nom", []byte("Dupont"), 3)</code></pre>
+<p>The per-field approach replaces manual key management: developers
+specify a field name and the library handles key derivation
+internally.</p>
 <h1 id="indices-trigrammes-n-gram-index">5. Trigram Indices (N-gram
 Index)</h1>
 <h2 id="principe-1">5.1 Principle</h2>
@@ -893,16 +913,90 @@ compromise the encryption.</li>
 </table>
 <p>Both paths execute only once, at startup. There is zero impact on steady-state performance.</p>
 <p><strong>Memory protections</strong>: the key space is locked in RAM (no swap), excluded from core dumps, and protected against extraction via ptrace. All temporary keys are securely erased (<code>explicit_bzero</code>).</p>
-<h2 id="limites-des-indices-aveugles">9.2 Limitations of Blind
-Indices</h2>
+<h2 id="limites-des-indices-aveugles">9.2 Blind Index Security</h2>
+<p>Blind indices are deterministic by design: the same plaintext always
+produces the same hash. This property enables search but introduces
+attack surfaces that must be understood and mitigated.</p>
+<h3 id="attack-vectors">Known Attack Vectors</h3>
 <ul>
-<li><strong>Exact search only</strong>: impossible to use
-<code>LIKE</code>, <code>&gt;</code>, <code>&lt;</code> or
-<code>BETWEEN</code> on a blind index.</li>
+<li><strong>Frequency analysis</strong>: an attacker with database access
+can observe which records share the same blind index value. If 15% of
+records share the same hash in the <code>nom</code> column, it likely
+corresponds to the most common surname in the dataset.</li>
+<li><strong>Dictionary attack</strong>: if the HMAC key is compromised,
+the attacker can pre-compute blind indices for common values (a list of
+surnames, email domains, phone prefixes) and match them against the
+database in constant time per record.</li>
+<li><strong>Cross-field correlation</strong>: combining blind indices
+across multiple columns narrows identification. A unique combination of
+<code>nom_blind_idx</code> + <code>ville_blind_idx</code> may identify a
+single individual even if neither column alone is unique.</li>
+<li><strong>N-gram reconstruction</strong>: trigram indices leak more
+information than exact-match indices. Each trigram is an independent
+HMAC; with the HMAC key, an attacker can reconstruct the plaintext by
+enumerating matching trigrams.</li>
+</ul>
+<h3 id="builtin-mitigations">Built-in Mitigations</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Mitigation</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Per-field key isolation</td>
+<td>Each column uses an independent HMAC key derived from the master key
+space. Compromising one field's key does not affect other fields.</td>
+</tr>
+<tr class="even">
+<td>Encryption key ≠ HMAC key</td>
+<td>HMAC key compromise allows de-pseudonymization (identifying which
+record belongs to whom) but <strong>not decryption</strong> of the
+AES-256-GCM encrypted data.</td>
+</tr>
+<tr class="odd">
+<td>Key separation architecture</td>
+<td>HMAC keys are derived from the master key space stored in
+Vault, HSM, or a secure key provider — physically separate from the
+database server.</td>
+</tr>
+<tr class="even">
+<td>HKDF derivation (Levels 2–3)</td>
+<td>The master key is never used directly. All operational keys are
+derived through HKDF-SHA256, adding an additional layer of
+indirection.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="operational-recommendations">Operational Recommendations</h3>
+<ul>
+<li><strong>Store HMAC keys externally</strong>: use Vault, KMS, or HSM.
+Never store HMAC keys in the same database as the blind indices.</li>
+<li><strong>Monitor access patterns</strong>: alert on bulk
+<code>SELECT</code> queries against blind index columns, which may
+indicate a dictionary attack in progress.</li>
+<li><strong>Bucketization for sensitive fields</strong>: for
+high-sensitivity columns, truncate the blind index (e.g., first 8 bytes)
+to introduce deliberate false positives. The application decrypts
+matching rows and filters client-side.</li>
+<li><strong>Key rotation</strong>: rotate HMAC keys periodically. This
+requires re-computing all blind indices for affected columns — plan
+maintenance windows accordingly.</li>
+</ul>
+<h3 id="residual-risks">Residual Risks</h3>
+<ul>
 <li><strong>Equality leakage</strong>: an attacker with database access
-can see which rows have the same value (same hash). This is inherent to
-any deterministic search scheme.</li>
-<li><strong>No sorting</strong>: indices do not preserve order.</li>
+can always see which rows share the same value. This is inherent to any
+deterministic searchable encryption scheme and cannot be eliminated
+without sacrificing search capability.</li>
+<li><strong>Exact search only</strong>: blind indices do not support
+<code>LIKE</code>, <code>&gt;</code>, <code>&lt;</code>,
+<code>BETWEEN</code>, or <code>ORDER BY</code>. Use trigram indices for
+partial search.</li>
+<li><strong>No ordering</strong>: blind indices do not preserve the
+natural ordering of plaintext values.</li>
 </ul>
 <h2 id="limites-des-trigrammes">9.3 Limitations of Trigrams</h2>
 <ul>

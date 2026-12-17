@@ -535,6 +535,26 @@ aveugle</h2>
 standard de la base de données. Le temps de recherche est identique à
 une recherche sur colonne non chiffrée, plus le temps de déchiffrement
 (0,02 ms par champ).</p>
+<h2 id="derivation-cle-par-champ">4.5 Dérivation de clé par champ</h2>
+<p>Plutôt qu’une clé HMAC unique partagée entre toutes les colonnes,
+lib_sina_crypt dérive une <strong>clé HMAC indépendante par
+champ</strong> à partir de l’espace de clés maître. La dérivation est
+déterministe : un même nom de champ produit toujours la même clé, ce qui
+permet la recherche par égalité. Des noms de champs différents produisent
+des clés indépendantes.</p>
+<p><strong>Isolation par champ</strong> : si la clé HMAC de la colonne
+<code>nom</code> est compromise, les colonnes <code>email</code> et
+<code>telephone</code> restent protégées — chacune utilise une clé
+distincte qui doit être compromise indépendamment.</p>
+<pre><code>// Indice aveugle par champ — dérivation automatique de la clé
+idx, _ := sinacrypt.BlindIndexField("nom", []byte("ROY"))
+// Utilisation SQL : WHERE nom_blind_idx = ?
+
+// Recherche partielle N-gram avec clé par champ
+trigrams, _ := sinacrypt.NgramIndicesField("nom", []byte("Dupont"), 3)</code></pre>
+<p>Cette approche remplace la gestion manuelle des clés : le développeur
+spécifie un nom de champ et la bibliothèque gère la dérivation en
+interne.</p>
 <h1 id="indices-trigrammes-n-gram-index">5. Indices trigrammes (N-gram
 Index)</h1>
 <h2 id="principe-1">5.1 Principe</h2>
@@ -901,17 +921,102 @@ compromet pas le chiffrement.</li>
 </table>
 <p>Les deux chemins ne s’exécutent qu’une seule fois, au démarrage. L’impact sur les performances en régime permanent est nul.</p>
 <p><strong>Protections mémoire</strong> : l’espace de clés est verrouillé en RAM (pas de swap), exclu des core dumps, et protégé contre l’extraction par ptrace. Toutes les clés temporaires sont effacées de manière sûre (<code>explicit_bzero</code>).</p>
-<h2 id="limites-des-indices-aveugles">9.2 Limites des indices
+<h2 id="limites-des-indices-aveugles">9.2 Sécurité des indices
 aveugles</h2>
+<p>Les indices aveugles sont déterministes par conception : un même texte
+clair produit toujours le même hash. Cette propriété permet la recherche
+mais introduit des surfaces d’attaque qu’il faut comprendre et
+atténuer.</p>
+<h3 id="vecteurs-attaque">Vecteurs d’attaque connus</h3>
 <ul>
-<li><strong>Recherche exacte uniquement</strong> : impossible de faire
-<code>LIKE</code>, <code>&gt;</code>, <code>&lt;</code> ou
-<code>BETWEEN</code> sur un blind index.</li>
-<li><strong>Fuite d’égalité</strong> : un attaquant avec accès à la base
-voit quelles lignes ont la même valeur (même hash). C’est inhérent à
-tout schéma de recherche déterministe.</li>
-<li><strong>Pas de tri</strong> : les indices ne préservent pas
-l’ordre.</li>
+<li><strong>Analyse fréquentielle</strong> : un attaquant ayant accès à
+la base peut observer quels enregistrements partagent la même valeur
+d’indice aveugle. Si 15 % des lignes portent le même hash dans la
+colonne <code>nom</code>, il s’agit probablement du patronyme le plus
+courant du jeu de données.</li>
+<li><strong>Attaque par dictionnaire</strong> : si la clé HMAC est
+compromise, l’attaquant peut pré-calculer les indices aveugles pour des
+valeurs courantes (liste de noms, domaines d’e-mail, préfixes
+téléphoniques) et les comparer à la base en temps constant par
+enregistrement.</li>
+<li><strong>Corrélation inter-champs</strong> : la combinaison d’indices
+aveugles sur plusieurs colonnes réduit l’anonymat. Un couple unique
+<code>nom_blind_idx</code> + <code>ville_blind_idx</code> peut
+identifier une personne même si aucune colonne prise isolément n’est
+unique.</li>
+<li><strong>Reconstruction par N-grammes</strong> : les indices
+trigrammes fuient davantage d’information que les indices exacts. Chaque
+trigramme est un HMAC indépendant ; avec la clé HMAC, un attaquant peut
+reconstituer le texte clair en énumérant les trigrammes
+correspondants.</li>
+</ul>
+<h3 id="mitigations-integrees">Mitigations intégrées</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Mitigation</th>
+<th>Effet</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Isolation de clé par champ</td>
+<td>Chaque colonne utilise une clé HMAC indépendante dérivée de l’espace
+de clés maître. La compromission d’une clé n’affecte pas les autres
+champs.</td>
+</tr>
+<tr class="even">
+<td>Clé de chiffrement ≠ clé HMAC</td>
+<td>La compromission de la clé HMAC permet la dé-pseudonymisation
+(identifier à qui appartient un enregistrement) mais <strong>pas le
+déchiffrement</strong> des données AES-256-GCM.</td>
+</tr>
+<tr class="odd">
+<td>Séparation physique des clés</td>
+<td>Les clés HMAC sont dérivées de l’espace de clés maître stocké dans
+Vault, un HSM ou un fournisseur de clés sécurisé — physiquement séparé
+du serveur de base de données.</td>
+</tr>
+<tr class="even">
+<td>Dérivation HKDF (niveaux 2–3)</td>
+<td>La clé maître n’est jamais utilisée directement. Toutes les clés
+opérationnelles sont dérivées via HKDF-SHA256, ajoutant une couche
+d’indirection supplémentaire.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="recommandations-operationnelles">Recommandations
+opérationnelles</h3>
+<ul>
+<li><strong>Stocker les clés HMAC à l’extérieur</strong> : utiliser
+Vault, un KMS ou un HSM. Ne jamais stocker les clés HMAC dans la même
+base de données que les indices aveugles.</li>
+<li><strong>Surveiller les patterns d’accès</strong> : alerter sur les
+requêtes <code>SELECT</code> massives ciblant les colonnes d’indices
+aveugles, symptôme possible d’une attaque par dictionnaire en
+cours.</li>
+<li><strong>Bucketisation pour les champs sensibles</strong> : pour les
+colonnes à haute sensibilité, tronquer l’indice aveugle (par exemple aux
+8 premiers octets) afin d’introduire des faux positifs volontaires.
+L’application déchiffre les lignes correspondantes et filtre côté
+client.</li>
+<li><strong>Rotation des clés</strong> : renouveler les clés HMAC
+périodiquement. Cela nécessite de recalculer tous les indices aveugles
+des colonnes concernées — planifier des fenêtres de
+maintenance.</li>
+</ul>
+<h3 id="risques-residuels">Risques résiduels</h3>
+<ul>
+<li><strong>Fuite d’égalité</strong> : un attaquant ayant accès à la base
+peut toujours voir quelles lignes partagent la même valeur. C’est
+inhérent à tout schéma de chiffrement cherchable déterministe et ne peut
+être éliminé sans sacrifier la capacité de recherche.</li>
+<li><strong>Recherche exacte uniquement</strong> : les indices aveugles ne
+supportent ni <code>LIKE</code>, ni <code>&gt;</code>,
+<code>&lt;</code>, <code>BETWEEN</code> ou <code>ORDER BY</code>.
+Utiliser les indices trigrammes pour la recherche partielle.</li>
+<li><strong>Pas de tri</strong> : les indices aveugles ne préservent pas
+l’ordre naturel des valeurs en clair.</li>
 </ul>
 <h2 id="limites-des-trigrammes">9.3 Limites des trigrammes</h2>
 <ul>
